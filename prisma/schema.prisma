@@ -1,0 +1,211 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model addresses {
+  id                                           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                      String   @db.Uuid
+  address_line1                                String   @db.VarChar(255)
+  address_line2                                String?  @db.VarChar(255)
+  city                                         String   @db.VarChar(100)
+  state                                        String?  @db.VarChar(100)
+  postal_code                                  String?  @db.VarChar(20)
+  country                                      String   @db.VarChar(100)
+  is_default                                   Boolean  @default(false)
+  created_at                                   DateTime @default(now()) @db.Timestamptz(6)
+  users                                        users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_addresses_user")
+  orders_orders_billing_address_idToaddresses  orders[] @relation("orders_billing_address_idToaddresses")
+  orders_orders_shipping_address_idToaddresses orders[] @relation("orders_shipping_address_idToaddresses")
+
+  @@unique([user_id], where: raw("(is_default = true)"), map: "unique_default_address_per_user")
+  @@index([user_id], map: "idx_addresses_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model cart_items {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cart_id    String   @db.Uuid
+  product_id String   @db.Uuid
+  quantity   Int      @default(1)
+  added_at   DateTime @default(now()) @db.Timestamptz(6)
+  carts      carts    @relation(fields: [cart_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cart_items_cart")
+  products   products @relation(fields: [product_id], references: [id], onUpdate: NoAction, map: "fk_cart_items_product")
+
+  @@unique([cart_id, product_id], map: "uq_cart_product")
+  @@index([product_id], map: "idx_cart_items_product_id")
+}
+
+model carts {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String       @unique @db.Uuid
+  created_at DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at DateTime     @default(now()) @db.Timestamptz(6)
+  cart_items cart_items[]
+  users      users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_carts_user")
+}
+
+model categories {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  parent_id        String?      @db.Uuid
+  name             String       @db.VarChar(150)
+  slug             String       @unique @db.VarChar(180)
+  description      String?
+  is_active        Boolean      @default(true)
+  created_at       DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime     @default(now()) @db.Timestamptz(6)
+  categories       categories?  @relation("categoriesTocategories", fields: [parent_id], references: [id], onUpdate: NoAction, map: "fk_categories_parent")
+  other_categories categories[] @relation("categoriesTocategories")
+  products         products[]
+
+  @@index([parent_id], map: "idx_categories_parent_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model order_addresses {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id      String   @db.Uuid
+  address_type  String   @db.VarChar(20)
+  address_line1 String   @db.VarChar(255)
+  address_line2 String?  @db.VarChar(255)
+  city          String   @db.VarChar(100)
+  state         String?  @db.VarChar(100)
+  postal_code   String?  @db.VarChar(20)
+  country       String   @db.VarChar(100)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  orders        orders   @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_order_addresses_order")
+
+  @@unique([order_id, address_type], map: "uq_order_address_type")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model order_items {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id     String    @db.Uuid
+  product_id   String?   @db.Uuid
+  product_name String    @db.VarChar(200)
+  product_sku  String    @db.VarChar(100)
+  quantity     Int
+  unit_price   Decimal   @db.Decimal(12, 2)
+  line_total   Decimal   @db.Decimal(12, 2)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  orders       orders    @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_order_items_order")
+  products     products? @relation(fields: [product_id], references: [id], onUpdate: NoAction, map: "fk_order_items_product")
+
+  @@index([order_id], map: "idx_order_items_order_id")
+  @@index([product_id], map: "idx_order_items_product_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model orders {
+  id                                              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                         String            @db.Uuid
+  shipping_address_id                             String?           @db.Uuid
+  billing_address_id                              String?           @db.Uuid
+  order_number                                    String            @unique @db.VarChar(50)
+  status                                          String            @default("pending") @db.VarChar(30)
+  currency                                        String            @default("PKR") @db.VarChar(3)
+  subtotal                                        Decimal           @db.Decimal(12, 2)
+  tax_amount                                      Decimal           @default(0) @db.Decimal(12, 2)
+  shipping_amount                                 Decimal           @default(0) @db.Decimal(12, 2)
+  discount_amount                                 Decimal           @default(0) @db.Decimal(12, 2)
+  total_amount                                    Decimal           @db.Decimal(12, 2)
+  created_at                                      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at                                      DateTime          @default(now()) @db.Timestamptz(6)
+  order_addresses                                 order_addresses[]
+  order_items                                     order_items[]
+  addresses_orders_billing_address_idToaddresses  addresses?        @relation("orders_billing_address_idToaddresses", fields: [billing_address_id], references: [id], onUpdate: NoAction, map: "fk_orders_billing_address")
+  addresses_orders_shipping_address_idToaddresses addresses?        @relation("orders_shipping_address_idToaddresses", fields: [shipping_address_id], references: [id], onUpdate: NoAction, map: "fk_orders_shipping_address")
+  users                                           users             @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_orders_user")
+  payments                                        payments[]
+
+  @@index([billing_address_id], map: "idx_orders_billing_address_id")
+  @@index([shipping_address_id], map: "idx_orders_shipping_address_id")
+  @@index([user_id], map: "idx_orders_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id            String    @db.Uuid
+  provider            String    @default("stripe") @db.VarChar(50)
+  provider_payment_id String?   @db.VarChar(255)
+  amount              Decimal   @db.Decimal(12, 2)
+  currency            String    @default("PKR") @db.VarChar(3)
+  status              String    @default("pending") @db.VarChar(30)
+  payment_method      String?   @db.VarChar(50)
+  failure_reason      String?
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+  orders              orders    @relation(fields: [order_id], references: [id], onUpdate: NoAction, map: "fk_payments_order")
+  refunds             refunds[]
+
+  @@unique([provider, provider_payment_id], map: "uq_payments_provider_payment_id")
+  @@index([order_id], map: "idx_payments_order_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model products {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category_id    String?       @db.Uuid
+  name           String        @db.VarChar(200)
+  slug           String        @unique @db.VarChar(220)
+  sku            String        @unique @db.VarChar(100)
+  description    String?
+  price          Decimal       @db.Decimal(12, 2)
+  stock_quantity Int           @default(0)
+  is_active      Boolean       @default(true)
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime      @default(now()) @db.Timestamptz(6)
+  cart_items     cart_items[]
+  order_items    order_items[]
+  categories     categories?   @relation(fields: [category_id], references: [id], onUpdate: NoAction, map: "fk_products_category")
+
+  @@index([category_id], map: "idx_products_category_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model refunds {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payment_id         String   @db.Uuid
+  provider_refund_id String?  @db.VarChar(255)
+  amount             Decimal  @db.Decimal(12, 2)
+  status             String   @default("pending") @db.VarChar(30)
+  reason             String?
+  created_at         DateTime @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime @default(now()) @db.Timestamptz(6)
+  provider           String   @default("stripe") @db.VarChar(50)
+  payments           payments @relation(fields: [payment_id], references: [id], onUpdate: NoAction, map: "fk_refunds_payment")
+
+  @@unique([provider, provider_refund_id], map: "uq_refunds_provider_refund_id")
+  @@index([payment_id], map: "idx_refunds_payment_id")
+}
+
+model users {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email         String      @unique @db.VarChar(255)
+  password_hash String      @db.VarChar(255)
+  first_name    String      @db.VarChar(100)
+  last_name     String      @db.VarChar(100)
+  phone_number  String?     @db.VarChar(30)
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime    @default(now()) @db.Timestamptz(6)
+  addresses     addresses[]
+  carts         carts?
+  orders        orders[]
+}
+
+model webhook_events {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider     String   @db.VarChar(50)
+  event_id     String   @db.VarChar(255)
+  event_type   String   @db.VarChar(100)
+  processed_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([provider, event_id], map: "uq_webhook_provider_event")
+}
